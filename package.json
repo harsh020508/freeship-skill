@@ -1,0 +1,79 @@
+{
+  "name": "freeship-skill",
+  "version": "0.1.0",
+  "description": "Autonomous end-to-end $0 deployment skill for Pi and all Agent Skills-compatible coding agents.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "pi-package",
+    "agent-skill",
+    "deploy",
+    "freeship",
+    "cloudflare",
+    "supabase",
+    "claude-code",
+    "codex",
+    "cursor",
+    "windsurf"
+  ],
+  "files": [
+    "prompts",
+    "skills",
+    "extensions",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "prompts": [
+      "./prompts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harsh020508/freeship-skill.git"
+  },
+  "homepage": "https://github.com/harsh020508/freeship-skill#readme",
+  "bugs": {
+    "url": "https://github.com/harsh020508/freeship-skill/issues"
+  },
+  "author": "harsh020508"
+}

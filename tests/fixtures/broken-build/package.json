@@ -1,0 +1,9 @@
+{
+  "name": "fixture-broken-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node -e \"process.exit(2)\""
+  },
+  "dependencies": {}
+}
