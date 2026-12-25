@@ -38,6 +38,18 @@ pi install git:github.com/harsh020508/freeship-skill
 pi -e .
 ```
 
+### Setup (recommended)
+
+Run once after install to see what's ready and get login commands:
+
+```bash
+node skills/freeship/scripts/setup.mjs
+# optional: pre-download common CLIs (wrangler, supabase, vercel, netlify, railway)
+node skills/freeship/scripts/setup.mjs --warmup
+```
+
+The setup script checks Node/Git/npx and every supported provider (Cloudflare/wrangler, Supabase, Vercel, Netlify, GitHub, Render, Fly, Railway, Koyeb). It prints which ones are ready to deploy now and the exact login command for the ones you want. It does not log in for you and does not install global packages.
+
 ### Claude Code
 
 Copy the skill into a Claude skills directory:
@@ -111,8 +123,8 @@ Flags:
 ## Workflow
 
 1. Scan the project and load saved deploy state.
-2. Select free providers that fit the stack. The default is Cloudflare Pages or Workers and Supabase when compatible.
-3. Reuse existing CLI logins. If a required CLI is not logged in, run that CLI login command once.
+2. Check provider readiness (`check-clis.mjs --all`). Pick a $0 provider that fits the stack, preferring providers the user asked for or already has installed and logged in. Default: Cloudflare Pages/Workers + Supabase when compatible.
+3. Reuse existing CLI logins. If a required CLI is not logged in, run that CLI login command once, then continue.
 4. Provision resources, store secrets in provider secret stores, and wire URLs, CORS, and auth callbacks.
 5. Add missing auth when the app needs it.
 6. Run migrations and idempotent seeds. For a fresh database, the freeship skill runs them automatically.
@@ -131,8 +143,10 @@ Cloudflare Workers deployments need a Worker-compatible runtime. The scanner fla
 Run these commands from `skills/freeship/`:
 
 ```bash
+node scripts/setup.mjs                     # readiness + login commands
 node scripts/scan-project.mjs <target>
-node scripts/check-clis.mjs --required wrangler,supabase
+node scripts/check-clis.mjs --all          # all providers (default)
+node scripts/check-clis.mjs --required vercel,render,supabase
 node scripts/pipe-secret.mjs --provider cloudflare-worker --key MY_SECRET --target my-worker --generate hex:32
 node scripts/state.mjs get <target>
 node scripts/verify-prod.mjs --url https://app.example.com --api-url https://api.example.com --skip-auth --skip-crud

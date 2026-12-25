@@ -2,7 +2,7 @@
 name: freeship
 description: Autonomous $0 end-to-end deployment for web, API, and full-stack projects. Detects stack, picks free providers (default Cloudflare + Supabase), provisions via official CLIs, wires env vars/CORS/auth callbacks, implements missing auth, runs migrations/seeds, deploys, fixes failures, verifies production, and returns a report. Use /freeship.
 license: MIT
-compatibility: Node.js >= 20, Git, and provider CLIs (wrangler, supabase, vercel, netlify, gh; auto-resolved via npx when not globally installed). Works with Pi, Claude Code, Codex, Cursor, Windsurf, and any Agent Skills-compatible agent.
+compatibility: Node.js >= 20, Git, and provider CLIs (wrangler, supabase, vercel, netlify, gh, railway; auto-resolved via npx when not globally installed). Works with Pi, Claude Code, Codex, Cursor, Windsurf, and any Agent Skills-compatible agent.
 ---
 
 # freeship skill
@@ -25,12 +25,17 @@ Deploy a project to production for $0. Input: a project path.
 - `--verify-only`: load URLs from state and run Phase 8 only.
 - `--teardown`: list tracked resources from state and require explicit confirmation before deleting them.
 
+## Setup (first time / when tools are missing)
+
+Run `node <skill>/scripts/setup.mjs` (or `--warmup` to pre-download common npx CLIs). It reports what is ready and prints exact login commands. Ask the user to run only the login commands for providers they want; then continue. Do not skip deploy because a different provider is missing.
+
 ## Scripts
 
 `<skill>` is this skill's directory (the folder that contains this `SKILL.md`). Run these commands from any working directory.
 
+- `node <skill>/scripts/setup.mjs` checks Node/Git/npx and shows which provider CLIs are ready, which need login, and exact login commands. Add `--warmup` to pre-download common npx CLIs.
 - `node <skill>/scripts/scan-project.mjs <target>` returns a JSON scan. It does not read `.env` values.
-- `node <skill>/scripts/check-clis.mjs --required wrangler,supabase` returns JSON with CLI, auth, and quota status.
+- `node <skill>/scripts/check-clis.mjs --all` returns JSON readiness for every supported provider (`ready`, `needsLogin`, `missing`) plus tool versions. Use `--required wrangler,supabase,...` to limit the check.
 - `node <skill>/scripts/pipe-secret.mjs --provider <p> --key <K> --target <ref> --generate hex:32` sets a secret and returns redacted JSON.
 - `node <skill>/scripts/state.mjs <get|set|add-resource|remove-resource|clear> <target> [--json ...]` reads or writes local deploy state.
 - `node <skill>/scripts/verify-prod.mjs --url <url> [--api-url ... --health-path ... --protected-path ... --register-path ... --login-path ... --crud-path ... --cleanup-cmd ...] [--skip-auth] [--skip-crud]` returns JSON pass/fail.
@@ -43,19 +48,33 @@ Find the package manager, frameworks, frontend and backend shape, database and O
 
 ## Phase 2. Select $0 providers and verify limits
 
-Load `references/detection-and-matrix.md`. Default pair: **Cloudflare Pages or Workers + Supabase** when compatible. Prefer a single origin (Cloudflare Workers with Static Assets, or Pages with Pages Functions) when the app uses cookie auth.
+Load `references/detection-and-matrix.md`.
+
+Run `node <skill>/scripts/check-clis.mjs --all` first. Use its `summary.ready` and per-provider status as ground truth.
+
+Provider choice order:
+1. **User request wins.** If the user named a provider (Vercel, Render, Netlify, Cloudflare, Supabase, Fly, Railway, Koyeb, GitHub Pages), use it when a $0 path exists.
+2. **Ready providers win.** If a supported provider CLI is already installed and authenticated, prefer it over one that needs setup.
+3. **Default.** Cloudflare Pages/Workers + Supabase when compatible. Prefer a single origin (Cloudflare Workers with Static Assets, or Pages with Pages Functions) when the app uses cookie auth.
+
+Do not say "can't deploy" when a supported provider is installed and authenticated. If the default pair is not ready but another supported ready provider fits, switch to it and say so in the report.
 
 Verify current free-tier limits and terms on the provider pricing pages. Check the Supabase 2-project free cap before provisioning. If the cap is full, use a fallback from `references/supabase.md` (D1, Neon, Turso, or an existing schema namespace with confirmation).
 
-If a non-default host is needed, load `references/other-platforms.md`. Use it only when you confirm the $0 path.
+If a non-default host is needed, load `references/other-platforms.md`.
 
-If `--plan` is set, print the resource plan, env names, and commands, then stop.
+If `--plan` is set, print the resource plan, env names, commands, and CLI readiness, then stop.
 
 ## Phase 3. Resolve CLIs and reuse auth
 
-Run `check-clis.mjs --required <providers>`. Reuse logged-in sessions. If a CLI is missing, run it with `npx --yes <pkg>`.
+Use the `check-clis.mjs --all` result. Reuse logged-in sessions.
 
-Run a browser login command only when the CLI is not authenticated: `wrangler login`, `supabase login`, `vercel login`, `netlify login`, or `gh auth login`. Then continue.
+- If a required CLI is already installed and authenticated: use it.
+- If a CLI is missing but `npx` is available and the provider has an npm package (wrangler, supabase, vercel, netlify-cli, @railway/cli): run it via `npx -y <pkg> ...`.
+- If a CLI is not authenticated: run its login command once (`wrangler login`, `supabase login`, `vercel login`, `netlify login`, `gh auth login`, `railway login`, `flyctl auth login`, or provider token setup), then rerun `check-clis.mjs --required <needed>` and continue.
+- If Node/npm/npx/git is missing, report the missing prerequisite and stop (cannot deploy safely without them).
+
+Never claim a tool is unavailable until `check-clis.mjs --all` (or a direct `--version`/auth check) shows it unavailable. If the user says a CLI works, trust but verify with the check and use it.
 
 ## Phase 4. Provision, store secrets, and wire URLs
 

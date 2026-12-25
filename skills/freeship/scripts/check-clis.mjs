@@ -1,26 +1,29 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
 
 const args = process.argv.slice(2);
 const reqIdx = args.indexOf('--required');
-const required = (reqIdx >= 0 && args[reqIdx + 1] ? args[reqIdx + 1] : 'wrangler,supabase,gh')
-  .split(',').map((s) => s.trim()).filter(Boolean);
+const wantAll = args.includes('--all') || reqIdx < 0;
+const required = wantAll
+  ? ['wrangler', 'supabase', 'vercel', 'netlify', 'gh', 'render', 'fly', 'railway', 'koyeb']
+  : (args[reqIdx + 1] || 'wrangler,supabase,gh')
+      .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const isWin = process.platform === 'win32';
 const whichCmd = isWin ? 'where' : 'which';
 
 const run = (cmd, cmdArgs, opts = {}) => {
   const useCmd = isWin && !cmd.toLowerCase().endsWith('.exe');
-  const r = spawnSync(useCmd ? (process.env.ComSpec || 'cmd.exe') : cmd, useCmd ? ['/d', '/s', '/c', cmd, ...cmdArgs] : cmdArgs, { encoding: 'utf8', timeout: opts.timeout ?? 30000, shell: false, env: { ...process.env, ...(opts.env || {}) } });
+  const r = spawnSync(useCmd ? (process.env.ComSpec || 'cmd.exe') : cmd, useCmd ? ['/d', '/s', '/c', cmd, ...cmdArgs] : cmdArgs, {
+    encoding: 'utf8',
+    timeout: opts.timeout ?? 30000,
+    shell: false,
+    env: { ...process.env, ...(opts.env || {}) },
+  });
   return { status: r.status, stdout: (r.stdout || '').trim(), stderr: (r.stderr || '').trim(), error: r.error ? String(r.error.message || r.error) : null };
 };
 
-const hasBin = (name) => {
-  const r = run(whichCmd, [name], { timeout: 5000 });
-  return r.status === 0;
-};
+const hasBin = (name) => run(whichCmd, [name], { timeout: 5000 }).status === 0;
 
 const redact = (s) => String(s || '')
   .replace(/ghp_[A-Za-z0-9]+/g, '[REDACTED]')
@@ -50,7 +53,6 @@ const specs = {
       ? run('npx', ['-y', 'supabase', 'projects', 'list', '--output', 'json'], { timeout: 60000 })
       : run('supabase', ['projects', 'list', '--output', 'json'], { timeout: 30000 }),
     parse: (r) => {
-      const out = r.stdout + '\n' + r.stderr;
       let projects = null;
       try { projects = JSON.parse(r.stdout); } catch {
         const m = r.stdout.match(/\[[\s\S]*\]/);
@@ -97,7 +99,7 @@ const specs = {
   },
   render: {
     pkg: null,
-    login: 'render login (or set RENDER_API_KEY)',
+    login: 'Set RENDER_API_KEY (Dashboard -> Account Settings -> API Keys), or install Render CLI and run: render login',
     check: () => {
       const envKey = process.env.RENDER_API_KEY;
       if (envKey) return { status: 0, stdout: 'RENDER_API_KEY set', stderr: '' };
@@ -136,7 +138,7 @@ const specs = {
   },
   koyeb: {
     pkg: null,
-    login: 'koyeb login (or set KOYEB_TOKEN)',
+    login: 'Set KOYEB_TOKEN, or install Koyeb CLI and run: koyeb login',
     check: () => {
       const envKey = process.env.KOYEB_TOKEN;
       if (envKey) return { status: 0, stdout: 'KOYEB_TOKEN set', stderr: '' };
@@ -158,10 +160,8 @@ const resolveRunner = (name, spec) => {
     if (hasBin('fly')) return { bin: 'fly', mode: 'global' };
   }
   if (hasBin(name)) return { bin: name, mode: 'global' };
-  // npx fallback only when a real npm package exists
   if (spec.pkg && hasBin('npx')) return { bin: 'npx', mode: 'npx', pkg: spec.pkg };
   if (!spec.pkg) {
-    // env-key-only providers can still be "installed" via env
     const envKey = (name === 'render' && process.env.RENDER_API_KEY) || (name === 'koyeb' && process.env.KOYEB_TOKEN);
     if (envKey) return { bin: 'env', mode: 'env' };
     return { bin: null, mode: 'missing' };
@@ -169,29 +169,42 @@ const resolveRunner = (name, spec) => {
   return { bin: null, mode: 'missing' };
 };
 
-const result = { clis: {} };
+const tools = {
+  node: { installed: hasBin('node'), version: run('node', ['--version'], { timeout: 5000 }).stdout || null },
+  npm: { installed: hasBin('npm'), version: run('npm', ['--version'], { timeout: 5000 }).stdout || null },
+  npx: { installed: hasBin('npx'), version: run('npx', ['--version'], { timeout: 5000 }).stdout || null },
+  git: { installed: hasBin('git'), version: run('git', ['--version'], { timeout: 5000 }).stdout || null },
+};
+
+const result = { tools, clis: {}, summary: { ready: [], needsLogin: [], missing: [] } };
 for (const name of required) {
   const spec = specs[name];
   if (!spec) {
-    result.clis[name] = { installed: false, runner: null, authenticated: false, accountHint: null, loginCommand: null, quotaInfo: null, error: 'unknown cli' };
+    result.clis[name] = { installed: false, runner: null, authenticated: false, ready: false, accountHint: null, loginCommand: null, quotaInfo: null, error: 'unknown cli' };
+    result.summary.missing.push(name);
     continue;
   }
   const runner = resolveRunner(name, spec);
   if (!runner.bin) {
-    result.clis[name] = { installed: false, runner: null, authenticated: false, accountHint: null, loginCommand: spec.login, quotaInfo: null };
+    result.clis[name] = { installed: false, runner: null, authenticated: false, ready: false, accountHint: null, loginCommand: spec.login, quotaInfo: null };
+    result.summary.missing.push(name);
     continue;
   }
   const check = spec.check(runner);
   const parsed = spec.parse(check);
+  const ready = Boolean(parsed.authenticated);
   result.clis[name] = {
     installed: true,
     runner: runner.mode,
     authenticated: parsed.authenticated,
+    ready,
     accountHint: parsed.accountHint,
     loginCommand: spec.login,
     quotaInfo: parsed.quotaInfo,
-    error: parsed.authenticated ? null : redact((check.stderr || check.stdout || '').split(/\r?\n/).slice(-3).join(' ')).slice(0, 300) || null,
+    error: parsed.authenticated ? null : redact((check.stderr || check.stdout || check.error || '').split(/\r?\n/).slice(-3).join(' ')).slice(0, 300) || null,
   };
+  if (ready) result.summary.ready.push(name);
+  else result.summary.needsLogin.push(name);
 }
 
 console.log(JSON.stringify(result, null, 2));

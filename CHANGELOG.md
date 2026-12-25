@@ -6,6 +6,15 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `scripts/setup.mjs` to report Node/Git/npx readiness, provider CLI status, and login commands. `--warmup` pre-downloads common npx CLIs.
+- `check-clis.mjs --all` (default) to check every supported provider and return `ready`, `needsLogin`, and `missing` summaries.
+
+### Changed
+- The freeship skill and `/freeship` prompt now run a readiness check first, prefer providers the user asked for or already has authenticated, and do not stop when another ready $0 provider can deploy the project.
+- Provider docs now cover Vercel and Netlify and list them in the selection matrix.
+- README setup and workflow docs explain first-time setup and readiness checks.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

@@ -1,8 +1,25 @@
 # Other free platforms
 
-Use this reference only when the default Cloudflare and Supabase path does not fit. These platforms can work with free accounts (Google or GitHub login, no card) when you stay on free resources.
+Use this reference when a non-default host fits better or is already ready on the machine. These platforms can work with free accounts (Google or GitHub login, no card) when you stay on free resources.
 
 Verify current plan terms before provisioning. Do not enable paid add-ons.
+
+## Vercel
+
+- CLI: `npx -y vercel` (or global `vercel`). Login: `npx -y vercel login`. Check: `npx -y vercel whoami`.
+- Good for: Next.js, Vite/React/static, serverless functions. Prefer when the user asked for Vercel or Vercel is already logged in.
+- Deploy: from project root run `npx -y vercel --yes` (preview) then `npx -y vercel --prod --yes` for production. For non-interactive CI, set `VERCEL_TOKEN`/`VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` only if already available; do not ask user to create tokens if browser login works.
+- Env vars: `npx -y vercel env add <NAME> production` (pipe value via stdin; never print). Pull local env only if needed: `npx -y vercel env pull .env.local` (do not commit).
+- Framework notes: Vercel auto-detects Next.js/Vite. For static output, confirm build command and output dir.
+- $0 guard: stay on Hobby/free usage. Do not add paid addons, domains, or Pro features.
+
+## Netlify
+
+- CLI: `npx -y netlify-cli` (or global `netlify`). Login: `npx -y netlify-cli login`. Check: `npx -y netlify-cli status`.
+- Good for: static sites, SPAs, serverless functions, simple full-stack apps. Prefer when the user asked for Netlify or Netlify is already logged in.
+- Deploy: `npx -y netlify-cli init` (or `sites:create`) once, then `npx -y netlify-cli deploy --build --prod --yes`. For static sites, pass `--dir <output>`.
+- Env vars: `npx -y netlify-cli env:set <NAME> <value>` is unsafe for secrets in shell history; prefer `printf %s "$VAL" | npx -y netlify-cli env:set <NAME> --secret --force` or the provider dashboard flow. Never print values.
+- $0 guard: stay on free tier. Do not add paid addons.
 
 ## Render
 
